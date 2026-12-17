@@ -1,11 +1,12 @@
-# AWS deployment lab: sample microservices
+# Microservices on AWS EKS: a demo deployment
 
-> **Demo project.** A personal demo app that shows a microservices stack deployed on AWS. It is not a real product and
-> not production code: no real data, no real users, and the passwords in it are demo placeholders.
+> **Demo project.** A demo of deploying a microservices stack on AWS EKS with Docker and Kubernetes. It is not a real
+> product and not production code: no real data, no real users, and the passwords in it are demo placeholders.
 
-A small, generic, **prod-shaped** demo stack for deployment on AWS (EKS): a React front end, a gateway and three backend
-services, backed by Elasticsearch, PostgreSQL, Redis and RabbitMQ. All code is written for this lab (no company code, no
-company data). The same images and the same environment variables are what Kubernetes will use later.
+The stack is a React front end and a Spring Boot API gateway in front of three Spring Boot backend services, backed by
+Elasticsearch, PostgreSQL, Redis and RabbitMQ. Every part runs as a Docker image; the same images and the same
+environment variables run locally with docker-compose and on Kubernetes (EKS). All code is written for this demo (no
+company code, no company data).
 
 ```
 browser -> web (nginx, React) ----> gateway -> search-service   -> Elasticsearch, Redis, RabbitMQ (feed)
