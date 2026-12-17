@@ -1,5 +1,8 @@
 # AWS deployment lab: sample microservices
 
+> **Practice project.** This is personal practice code for learning to build and deploy microservices on AWS. It is not
+> a real product and not production code: no real data, no real users, and the passwords in it are lab placeholders.
+
 A small, generic, **prod-shaped** stack to practise deploying on AWS (EKS): a React front end, a gateway and three backend
 services, backed by Elasticsearch, PostgreSQL, Redis and RabbitMQ. All code is written for this lab (no company code, no
 company data). The same images and the same environment variables are what Kubernetes will use later.
