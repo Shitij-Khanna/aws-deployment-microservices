@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: checkout-service
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/checkout}
+    username: ${DB_USERNAME:checkout}
+    password: ${DB_PASSWORD:}
+    hikari:
+      # per-pod pool: pods x pool size must stay below the database connection limit
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    # the messages of the API errors are written for callers (no internals), so the front end can show them
+    include-message: always
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # the other services are not part of readiness: a search outage must not take checkout out of rotation
+        readiness:
+          include: readinessState,db
+
+lab:
+  search-service-url: ${SEARCH_SERVICE_URL:http://localhost:8082}
+  account-service-url: ${ACCOUNT_SERVICE_URL:http://localhost:8083}

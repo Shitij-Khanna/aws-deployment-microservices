@@ -1,0 +1,202 @@
+# Local lab stack: web -> gateway -> {search, account, checkout} -> {Elasticsearch, Postgres, Redis, RabbitMQ}
+#
+#   docker-compose -p testwebsite-lab up --build -d
+#   docker-compose -p testwebsite-lab down            (add -v to also delete the data volumes)
+#
+# Everything is isolated from any other local stack: own project name, container names (tw-*), network,
+# volumes and unusual host ports (35000-39999), all bound to 127.0.0.1 only.
+# The values below are lab-only defaults; override them in a .env file (see .env.example).
+
+name: testwebsite-lab
+
+x-java-service: &java-service
+  restart: unless-stopped
+  mem_limit: 384m
+  networks: [tw-net]
+  healthcheck:
+    # management port 8081 is never published and never routed by the gateway
+    test: ["CMD-SHELL", "wget -q --spider http://localhost:8081/actuator/health/readiness || exit 1"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 40s
+
+services:
+
+  # ------------------------------------------------------------------ data and messaging
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: tw-elasticsearch
+    environment:
+      discovery.type: single-node
+      # security is off for the local lab only; on AWS (ECK) it is on and the services take ELASTICSEARCH_USERNAME/PASSWORD
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports: ["127.0.0.1:39200:9200"]
+    volumes: [tw_es_data:/usr/share/elasticsearch/data]
+    mem_limit: 1g
+    networks: [tw-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: tw-postgres
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lab-postgres-pw}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:-lab-account-pw}
+      CHECKOUT_DB_PASSWORD: ${CHECKOUT_DB_PASSWORD:-lab-checkout-pw}
+    ports: ["127.0.0.1:35432:5432"]
+    volumes:
+      - tw_pg_data:/var/lib/postgresql/data
+      - ./infra/postgres-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    mem_limit: 256m
+    networks: [tw-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: tw-redis
+    # cache only: no persistence, bounded memory, eviction
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 128mb --maxmemory-policy allkeys-lru --save '' --appendonly no"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-lab-redis-pw}
+    ports: ["127.0.0.1:36379:6379"]
+    mem_limit: 192m
+    networks: [tw-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping 2>/dev/null | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: tw-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-lab}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-lab-rabbit-pw}
+    ports:
+      - "127.0.0.1:35672:5672"     # AMQP
+      - "127.0.0.1:35673:15672"    # management UI / HTTP API
+    volumes: [tw_rabbit_data:/var/lib/rabbitmq]
+    mem_limit: 512m
+    networks: [tw-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ------------------------------------------------------------------ backend services
+  search-service:
+    <<: *java-service
+    build: ./search-service
+    image: testwebsite-lab/search-service:local
+    container_name: tw-search-service
+    environment:
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: ""
+      ELASTICSEARCH_PASSWORD: ""
+      ES_INDEX_SHARDS: ${ES_INDEX_SHARDS:-1}
+      ES_INDEX_REPLICAS: ${ES_INDEX_REPLICAS:-0}
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-lab-redis-pw}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-lab}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lab-rabbit-pw}
+    ports: ["127.0.0.1:38082:8080"]
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  account-service:
+    <<: *java-service
+    build: ./account-service
+    image: testwebsite-lab/account-service:local
+    container_name: tw-account-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/account
+      DB_USERNAME: account
+      DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:-lab-account-pw}
+    ports: ["127.0.0.1:38083:8080"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  checkout-service:
+    <<: *java-service
+    build: ./checkout-service
+    image: testwebsite-lab/checkout-service:local
+    container_name: tw-checkout-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/checkout
+      DB_USERNAME: checkout
+      DB_PASSWORD: ${CHECKOUT_DB_PASSWORD:-lab-checkout-pw}
+      SEARCH_SERVICE_URL: http://search-service:8080
+      ACCOUNT_SERVICE_URL: http://account-service:8080
+    ports: ["127.0.0.1:38084:8080"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      search-service: {condition: service_healthy}
+      account-service: {condition: service_healthy}
+
+  gateway:
+    <<: *java-service
+    build: ./gateway
+    image: testwebsite-lab/gateway:local
+    container_name: tw-gateway
+    environment:
+      SEARCH_SERVICE_URL: http://search-service:8080
+      ACCOUNT_SERVICE_URL: http://account-service:8080
+      CHECKOUT_SERVICE_URL: http://checkout-service:8080
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:38080}
+    ports: ["127.0.0.1:38081:8080"]
+    depends_on:
+      search-service: {condition: service_healthy}
+      account-service: {condition: service_healthy}
+      checkout-service: {condition: service_healthy}
+
+  # ------------------------------------------------------------------ frontend
+  web:
+    build: ./web
+    image: testwebsite-lab/web:local
+    container_name: tw-web
+    environment:
+      # runtime config: written to /config.js when the container starts, so one image works on every environment
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:38081}
+    ports: ["127.0.0.1:38080:8080"]
+    mem_limit: 64m
+    networks: [tw-net]
+    restart: unless-stopped
+    depends_on:
+      gateway: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+networks:
+  tw-net:
+    name: tw-net
+
+volumes:
+  tw_es_data:
+  tw_pg_data:
+  tw_rabbit_data:

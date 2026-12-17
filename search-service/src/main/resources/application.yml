@@ -1,0 +1,67 @@
+# Every environment specific value is an environment variable with a local default (the same names are used in the
+# docker-compose file and in the Kubernetes ConfigMap / Secret).
+spring:
+  application:
+    name: search-service
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      # a slow Redis is a cache miss, never a slow request
+      timeout: 200ms
+      connect-timeout: 200ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        # a message that fails is dead-lettered, never requeued forever
+        default-requeue-rejected: false
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    # the messages of the API errors are written for callers (no internals), so the front end can show them
+    include-message: always
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # only what the search API needs: a Redis or RabbitMQ outage must not take the pod out of rotation
+        readiness:
+          include: readinessState,elasticsearch
+  health:
+    redis:
+      enabled: false
+
+lab:
+  elasticsearch:
+    url: ${ELASTICSEARCH_URL:http://localhost:9200}
+    username: ${ELASTICSEARCH_USERNAME:}
+    password: ${ELASTICSEARCH_PASSWORD:}
+    # products-v1 behind the alias "products"
+    index: ${ES_INDEX_NAME:products}
+    shards: ${ES_INDEX_SHARDS:1}
+    replicas: ${ES_INDEX_REPLICAS:0}
+  seed-on-startup: ${SEED_ON_STARTUP:false}
+  cache:
+    ttl: ${CACHE_PRODUCT_TTL:10m}
+  feed:
+    enabled: ${FEED_ENABLED:true}
+    queue: ${FEED_QUEUE:products.import}
