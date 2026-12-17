@@ -1,0 +1,40 @@
+# Elasticsearch through the ECK operator (the operator is installed separately, see scripts/k8s-local-up.ps1).
+# ECK creates the Service "demo-es-http" and the Secret "demo-es-elastic-user" (password of the user "elastic").
+# Security is on; TLS inside the cluster is off (plain http between search-service and Elasticsearch).
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: demo
+spec:
+  version: 9.5.7
+  http:
+    tls:
+      selfSignedCertificate:
+        disabled: true
+  nodeSets:
+    - name: default
+      count: 1
+      config:
+        # no vm.max_map_count tuning needed on the nodes (fine for a small demo index)
+        node.store.allow_mmap: false
+      podTemplate:
+        spec:
+          containers:
+            - name: elasticsearch
+              env:
+                - name: ES_JAVA_OPTS
+                  value: "-Xms512m -Xmx512m"
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 1Gi
+                limits:
+                  memory: 1Gi
+      volumeClaimTemplates:
+        - metadata:
+            name: elasticsearch-data
+          spec:
+            accessModes: [ReadWriteOnce]
+            resources:
+              requests:
+                storage: 2Gi

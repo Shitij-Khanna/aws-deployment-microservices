@@ -1,0 +1,49 @@
+# AWS (EKS): 2 pods per service, spread over the nodes, with a disruption budget so node maintenance never stops both.
+#
+# Still to come in the AWS phase: ECR image names, the ALB ingress annotations, the ExternalSecret that fills
+# "app-secrets" from AWS Secrets Manager, and the gp3 StorageClass.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: demo
+
+resources:
+  - ../../base
+  - pod-disruption-budgets.yaml
+
+replicas:
+  - name: web
+    count: 2
+  - name: gateway
+    count: 2
+  - name: search-service
+    count: 2
+  - name: account-service
+    count: 2
+  - name: checkout-service
+    count: 2
+
+configMapGenerator:
+  - name: gateway-config
+    behavior: merge
+    literals:
+      - CORS_ALLOWED_ORIGINS=http://app.nl
+  - name: web-config
+    behavior: merge
+    literals:
+      - API_BASE_URL=http://api.app.nl
+
+patches:
+  - target:
+      kind: Ingress
+      name: demo
+    patch: |-
+      - op: add
+        path: /spec/ingressClassName
+        value: alb
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.nl
+      - op: replace
+        path: /spec/rules/1/host
+        value: api.app.nl

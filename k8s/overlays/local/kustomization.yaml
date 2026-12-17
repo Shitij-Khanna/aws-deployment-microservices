@@ -1,0 +1,62 @@
+# Local Kubernetes (Docker Desktop): 1 pod per service, the images built by docker-compose, Traefik as ingress.
+#   http://app.localhost      web
+#   http://api.app.localhost  gateway (the API)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: demo
+
+resources:
+  - ../../base
+
+# images built locally (docker-compose -p testwebsite-lab build); the tag "local" is never pulled from a registry
+images:
+  - name: search-service
+    newName: testwebsite-lab/search-service
+    newTag: local
+  - name: account-service
+    newName: testwebsite-lab/account-service
+    newTag: local
+  - name: checkout-service
+    newName: testwebsite-lab/checkout-service
+    newTag: local
+  - name: gateway
+    newName: testwebsite-lab/gateway
+    newTag: local
+  - name: web
+    newName: testwebsite-lab/web
+    newTag: local
+
+configMapGenerator:
+  - name: gateway-config
+    behavior: merge
+    literals:
+      - CORS_ALLOWED_ORIGINS=http://app.localhost
+  - name: web-config
+    behavior: merge
+    literals:
+      - API_BASE_URL=http://api.app.localhost
+
+# passwords: copy secrets.env.example to secrets.env (git-ignored)
+secretGenerator:
+  - name: app-secrets
+    envs:
+      - secrets.env
+    # fixed name, the same as on AWS (where the External Secrets Operator writes it)
+    options:
+      disableNameSuffixHash: true
+
+patches:
+  - target:
+      kind: Ingress
+      name: demo
+    patch: |-
+      - op: add
+        path: /spec/ingressClassName
+        value: traefik
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.localhost
+      - op: replace
+        path: /spec/rules/1/host
+        value: api.app.localhost

@@ -1,0 +1,57 @@
+# Base of the demo stack, shared by every environment. The overlays (k8s/overlays/local, k8s/overlays/aws) add the
+# images, host names, replica counts and the Secret "app-secrets".
+#
+# app-secrets keys: POSTGRES_PASSWORD, ACCOUNT_DB_PASSWORD, CHECKOUT_DB_PASSWORD, REDIS_PASSWORD, RABBITMQ_USER,
+# RABBITMQ_PASSWORD (locally from secrets.env, on AWS from AWS Secrets Manager).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: demo
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: aws-deployment-demo
+
+resources:
+  - namespace.yaml
+  - elasticsearch.yaml
+  - postgres.yaml
+  - redis.yaml
+  - rabbitmq.yaml
+  - search-service.yaml
+  - account-service.yaml
+  - checkout-service.yaml
+  - gateway.yaml
+  - web.yaml
+  - ingress.yaml
+
+# Settings per service (the same variable names as docker-compose). Passwords are not here: they come from Secrets.
+configMapGenerator:
+  - name: search-service-config
+    literals:
+      - ELASTICSEARCH_URL=http://demo-es-http:9200
+      - ELASTICSEARCH_USERNAME=elastic
+      - ES_INDEX_SHARDS=1
+      - ES_INDEX_REPLICAS=0
+      - SEED_ON_STARTUP=true
+      - REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+  - name: account-service-config
+    literals:
+      - DB_URL=jdbc:postgresql://postgres:5432/account
+      - DB_USERNAME=account
+  - name: checkout-service-config
+    literals:
+      - DB_URL=jdbc:postgresql://postgres:5432/checkout
+      - DB_USERNAME=checkout
+      - SEARCH_SERVICE_URL=http://search-service:8080
+      - ACCOUNT_SERVICE_URL=http://account-service:8080
+  - name: gateway-config
+    literals:
+      - SEARCH_SERVICE_URL=http://search-service:8080
+      - ACCOUNT_SERVICE_URL=http://account-service:8080
+      - CHECKOUT_SERVICE_URL=http://checkout-service:8080
+      - CORS_ALLOWED_ORIGINS=http://app.example
+  - name: web-config
+    literals:
+      - API_BASE_URL=http://api.app.example

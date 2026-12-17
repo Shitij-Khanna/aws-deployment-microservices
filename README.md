@@ -60,6 +60,34 @@ Feed a product through RabbitMQ, then search for it:
 # http://localhost:38081/api/products?q=feed
 ```
 
+## Run it on Kubernetes locally
+
+The same images on the Kubernetes of Docker Desktop (Settings > Kubernetes > Enable, kubeadm), 1 pod per service.
+The manifests are in `k8s/`: `base` (every environment) and the overlays `local` and `aws` (2 pods per service, spread
+over the nodes, with a PodDisruptionBudget). Elasticsearch runs through the ECK operator, Traefik is the local ingress.
+
+```powershell
+docker-compose -p testwebsite-lab build     # once: the 5 images, tag "local"
+docker-compose -p testwebsite-lab stop      # the compose stack and Kubernetes do not need to run together
+.\scripts\k8s-local-up.ps1                  # ECK operator, Traefik, the stack; waits until everything is ready
+```
+
+| What | Address |
+|---|---|
+| Web | http://app.localhost |
+| API (gateway) | http://api.app.localhost |
+
+Passwords come from `k8s/overlays/local/secrets.env` (git-ignored, created from `secrets.env.example`); on AWS the same
+Secret `app-secrets` is filled from AWS Secrets Manager. Smoke test against the cluster (the feed check needs the
+RabbitMQ API, so forward it first in a second window):
+
+```powershell
+kubectl --context docker-desktop -n demo port-forward svc/rabbitmq 35673:15672
+.\scripts\smoke-test.ps1 -GatewayUrl http://localhost -HostHeader api.app.localhost -WebOrigin http://app.localhost
+```
+
+Remove it with `.\scripts\k8s-local-down.ps1` (add `-All` to also remove the ECK operator and Traefik).
+
 ## Tests
 
 - Unit tests of every Java service run inside `docker build` (a failing test fails the image build).
