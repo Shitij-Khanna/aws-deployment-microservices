@@ -1,7 +1,7 @@
 # Build the React app inside Docker (no Node on the host needed), serve it with unprivileged nginx.
 FROM node:24-alpine AS build
 
-# Optional corporate TLS-inspection root CA (see scripts/export-corporate-ca.ps1). Build stage only: it lets npm verify
+# Optional root CA of a TLS-inspecting proxy, put in certs/ locally (never committed). Build stage only: it lets npm verify
 # downloads behind such a proxy and is not part of the final image. The folder is empty on a normal network.
 COPY certs/ /certs/
 

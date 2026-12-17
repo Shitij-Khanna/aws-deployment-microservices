@@ -1,7 +1,7 @@
 # Multi-stage build: compiles and runs the unit tests inside Docker, so no JDK or Maven is needed on the host.
 FROM maven:3.9-eclipse-temurin-25-alpine AS build
 
-# Optional corporate TLS-inspection root CA (see scripts/export-corporate-ca.ps1). Build stage only: it lets Maven verify
+# Optional root CA of a TLS-inspecting proxy, put in certs/ locally (never committed). Build stage only: it lets Maven verify
 # downloads behind such a proxy and is not part of the final image. The folder is empty on a normal network.
 COPY certs/ /certs/
 RUN for f in /certs/*.crt; do [ -e "$f" ] || continue; \

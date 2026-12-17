@@ -7,3 +7,4 @@ dist/
 .vscode/
 *.iml
 **/certs/*.crt
+scripts/export-corporate-ca.ps1

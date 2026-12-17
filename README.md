@@ -30,10 +30,11 @@ Stack: Java 25 (LTS), Spring Boot 4.2, Spring Cloud 2026.0, Elasticsearch 9.5, P
 Needs only Docker (everything is built inside Docker, no JDK / Maven / Node on the host). The stack is isolated from other
 local stacks: own project name, `tw-*` containers, network and volumes, and unusual ports on 127.0.0.1.
 
-```powershell
-# once, only behind a TLS-inspecting proxy: lets the Docker BUILD verify Maven / npm downloads (public certificate only)
-.\scripts\export-corporate-ca.ps1
+Behind a TLS-inspecting proxy, put the proxy's root certificate (public certificate only) in each `<service>/certs/`
+folder as a `.crt` file, so the Docker build can verify Maven / npm downloads. It is used in the build stage only, never
+ends up in an image, and is never committed (`.gitignore`).
 
+```powershell
 docker-compose -p testwebsite-lab up --build -d
 .\scripts\smoke-test.ps1            # end-to-end check through the gateway
 ```
@@ -90,6 +91,7 @@ Every service reads its settings from environment variables: docker-compose now,
   Set `ES_INDEX_SHARDS=2` and `ES_INDEX_REPLICAS=1` **before** the first start (shard count is fixed at index creation).
 - **Two pods starting together:** index creation and Flyway migrations are written to tolerate a concurrent start (an
   "already exists" answer counts as success, Flyway takes a database lock). Not tested yet: check it on the first 2-replica rollout.
-- **Images for ECR:** build without the corporate CA (`certs/` empty), tag with the commit SHA.
+- **Images for ECR:** tag with the commit SHA. Run `scripts/check-image-clean.ps1` on every image before pushing: it fails
+  when an image contains a `certs/` folder or a proxy root certificate.
 - **Not production-grade on purpose:** no authentication or authorization on the API, no TLS between services, plain passwords
   in environment variables locally. Add them as the real code arrives.
