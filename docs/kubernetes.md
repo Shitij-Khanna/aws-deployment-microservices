@@ -360,8 +360,9 @@ Also starts from the base. Changes:
    service never disappears. A node *crash* is covered by the spreading rule instead.
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph N1["node 1"]
+        direction TB
         W1["web"]
         G1["gateway"]
         S1["search-service"]
@@ -369,6 +370,7 @@ flowchart TB
         C1["checkout-service"]
     end
     subgraph N2["node 2"]
+        direction TB
         W2["web"]
         G2["gateway"]
         S2["search-service"]
