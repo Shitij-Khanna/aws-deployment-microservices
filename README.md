@@ -65,6 +65,7 @@ Feed a product through RabbitMQ, then search for it:
 The same images on the Kubernetes of Docker Desktop (Settings > Kubernetes > Enable, kubeadm), 1 pod per service.
 The manifests are in `k8s/`: `base` (every environment) and the overlays `local` and `aws` (2 pods per service, spread
 over the nodes, with a PodDisruptionBudget). Elasticsearch runs through the ECK operator, Traefik is the local ingress.
+How it all fits together, file by file and with diagrams: [docs/kubernetes.md](docs/kubernetes.md).
 
 ```powershell
 docker-compose -p testwebsite-lab build     # once: the 5 images, tag "local"
